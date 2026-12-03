@@ -18,7 +18,11 @@ slope_span    = 90;   // 斜面の扇形の広がり (度) カドの対角方向
 edge_radius   = 4;    // 斜面の先端の角丸の半径 (mm)
 corner_wall   = 5;    // カド側の、穴からケース壁までの距離 (mm) top_width と同じにするとリングが壁に接する
 corner_radius = 8;    // 壁と壁のカドの丸み (mm) ケースの R 以上にする（大きい分には収まる）
-floor_radius  = 8;    // 床と壁の境目の丸み (mm) ケースの R 以上にする
+floor_radius  = 5;    // 床と壁の境目の R (mm) ケースの R 以上にする。この大きさで壁ぎわの底を 45° に落とす
+
+/* [のぞき窓] */
+window_height = 10;   // リングが壁に接するところに開ける三角の窓の高さ (mm) 0 で窓なし。辺は 45° なので底辺の幅は高さの 2 倍
+                      // 小さいほどカド側の脚の接地面積が増える
 
 /* [つまみ] */
 grip           = true; // 斜面の中央（カドの対角方向）に、つまんで設置するための板を付ける
@@ -41,7 +45,8 @@ module slope_profile() {
     polygon([[0, 0], [r_out, 0], [r_top, h], [0, h]]);
 }
 
-// ケースのカドの内側の形: 壁 (x = -d, y = -d)、壁どうしのカドに R、床と壁の境目にも R
+// ケースのカドの内側の形: 壁 (x = -d, y = -d)、壁どうしのカドに R
+// 床と壁の境目は R ではなく 45° の斜めカット（R を内側に含むので干渉せず、サポートなしで印刷できる）
 d    = r_in + corner_wall;
 rc   = min(corner_radius, d);
 rf   = floor_radius;
@@ -55,15 +60,26 @@ module case_slice(z, inset) {
 }
 
 module corner_region() {
-    n = 24;
     if (rf > 0) {
         hull() { case_slice(-1, rf); case_slice(0, rf); }
-        for (k = [0 : n - 1]) hull() {
-            case_slice(rf * (1 - cos(90 * k / n)),       rf * (1 - sin(90 * k / n)));
-            case_slice(rf * (1 - cos(90 * (k + 1) / n)), rf * (1 - sin(90 * (k + 1) / n)));
-        }
+        hull() { case_slice(0, rf); case_slice(rf, 0); }
     }
     hull() { case_slice(rf > 0 ? rf : -1, 0); case_slice(max(h, rf) + 1, 0); }
+}
+
+// のぞき窓: リングが壁に接するところ（壁 y = -d の x = 0 付近）を、壁から見て三角形にくり抜く
+// 辺は 45° で頂点が上なので、サポートなしで印刷できる
+module window_cut_one() {
+    c = window_height;
+    rotate([90, 0, 0]) linear_extrude(d + 1)
+        polygon([[-c - 1, -1], [c + 1, -1], [0, c]]);
+}
+
+module windows() {
+    if (window_height > 0) {
+        window_cut_one();
+        mirror([1, -1, 0]) window_cut_one();
+    }
 }
 
 // 上から見た外形: リングと扇形の外周を、接線でまっすぐつないだ形。斜面の先端は角丸
@@ -103,9 +119,12 @@ difference() {
     union() {
     if (grip) grip_fin();
     if (corner) {
-        intersection() {
-            corner_body();
-            corner_region();
+        difference() {
+            intersection() {
+                corner_body();
+                corner_region();
+            }
+            windows();
         }
     } else {
         rotate_extrude() slope_profile();

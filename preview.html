@@ -134,8 +134,10 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
             <input type="range" id="corner_wall" min="1" max="12" step="0.5" value="5"></div>
           <div class="row"><label for="corner_radius">壁と壁のカドの丸み</label><output id="o-corner_radius"></output>
             <input type="range" id="corner_radius" min="0" max="20" step="1" value="8"></div>
-          <div class="row"><label for="floor_radius">床と壁の境目の丸み</label><output id="o-floor_radius"></output>
-            <input type="range" id="floor_radius" min="0" max="20" step="1" value="8"></div>
+          <div class="row"><label for="floor_radius">床と壁の境目の R</label><output id="o-floor_radius"></output>
+            <input type="range" id="floor_radius" min="0" max="20" step="1" value="5"></div>
+          <div class="row"><label for="window_height">のぞき窓の高さ</label><output id="o-window_height"></output>
+            <input type="range" id="window_height" min="0" max="20" step="1" value="10"></div>
           <label class="check"><input type="checkbox" id="grip" checked> つまみを付ける</label>
           <div class="row"><label for="grip_length">つまみの長さ</label><output id="o-grip_length"></output>
             <input type="range" id="grip_length" min="6" max="25" step="1" value="14"></div>
@@ -167,8 +169,8 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 <script src="vendor/OrbitControls.js"></script>
 <script>
 (function () {
-  var KEYS = ["cup_diameter", "cup_height", "slope_angle", "top_width", "clearance", "slope_span", "edge_radius", "corner_wall", "corner_radius", "floor_radius", "grip_length", "grip_extra"];
-  var UNITS = { cup_diameter: "mm", cup_height: "mm", slope_angle: "°", top_width: "mm", clearance: "mm", slope_span: "°", edge_radius: "mm", corner_wall: "mm", corner_radius: "mm", floor_radius: "mm", grip_length: "mm", grip_extra: "mm" };
+  var KEYS = ["cup_diameter", "cup_height", "slope_angle", "top_width", "clearance", "slope_span", "edge_radius", "corner_wall", "corner_radius", "floor_radius", "window_height", "grip_length", "grip_extra"];
+  var UNITS = { cup_diameter: "mm", cup_height: "mm", slope_angle: "°", top_width: "mm", clearance: "mm", slope_span: "°", edge_radius: "mm", corner_wall: "mm", corner_radius: "mm", floor_radius: "mm", window_height: "mm", grip_length: "mm", grip_extra: "mm" };
   var $ = function (id) { return document.getElementById(id); };
 
   function params() {
@@ -186,15 +188,14 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
     var rOut = rTop + run;
     var d = rIn + p.corner_wall;
     return { rIn: rIn, rTop: rTop, rOut: rOut, h: h, run: run,
-             corner: $("corner").checked, d: d, rc: Math.min(p.corner_radius, d), rf: p.floor_radius, span: p.slope_span, e: p.edge_radius,
+             corner: $("corner").checked, d: d, rc: Math.min(p.corner_radius, d), rf: p.floor_radius, win: p.window_height, span: p.slope_span, e: p.edge_radius,
              grip: $("grip").checked, gripLen: p.grip_length, gripExtra: p.grip_extra };
   }
 
-  // 床と壁の境目の R により、高さ z で壁が内側へ入り込む量
+  // 床と壁の境目の 45° カットにより、高さ z で壁が内側へ入り込む量
   function floorInset(s, z) {
     if (s.rf <= 0 || z >= s.rf) return 0;
-    var u = s.rf - z;
-    return s.rf - Math.sqrt(Math.max(s.rf * s.rf - u * u, 0));
+    return s.rf - z;
   }
 
   // 角度 theta の方向で、カド側の壁 (x = -d, z = -d、丸み rc) までの距離。inset だけ内側に寄せる
@@ -246,6 +247,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
     var base = densify([[0, 0], [2, 0], [1, s.h], [0, s.h], [0, 0]]), N = 720, M = base.length;
     var insets = base.map(function (q) { return floorInset(s, q[1]); });
     var pos = new Float32Array((N + 1) * M * 3), idx = [], k = 0;
+    var open = new Uint8Array((N + 1) * M);   // 斜めカットが穴の内側まで達して、肉がなくなった点
     for (var i = 0; i <= N; i++) {
       var th = i / N * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th);
       // カド置きでは、全周の斜面を外形で切り落とす
@@ -257,13 +259,24 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
         var c = base[j][0];
         var r = c <= 1 ? s.rIn + c * (rT - s.rIn) : rT + (c - 1) * (rO - rT);
         r = Math.min(r, edge);
-        if (facesWall) r = Math.min(r, wallLimit(s, th, insets[j]));
+        if (facesWall) {
+          var lim = wallLimit(s, th, insets[j]);
+          if (lim < s.rIn) open[i * M + j] = 1;
+          r = Math.min(r, lim);
+          // のぞき窓: 壁に接するところを、壁から見て三角形（辺は 45°）にくり抜く
+          var half = s.win - base[j][1];
+          if (half > 0 && ((sn < 0 && s.rIn * Math.abs(cs) < half) || (cs < 0 && s.rIn * Math.abs(sn) < half))) {
+            open[i * M + j] = 1;
+            r = Math.min(r, s.rIn);
+          }
+        }
         pos[k++] = r * cs; pos[k++] = base[j][1]; pos[k++] = r * sn;
       }
     }
     for (var a = 0; a < N; a++) {
       for (var q = 0; q < M - 1; q++) {
         var p0 = a * M + q, p1 = (a + 1) * M + q;
+        if (open[p0] && open[p1] && open[p0 + 1] && open[p1 + 1]) continue;   // 開口部は面を張らない
         idx.push(p0, p1, p1 + 1, p0, p1 + 1, p0 + 1);
       }
     }
@@ -286,6 +299,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
     $("corner_wall").disabled = !s.corner;
     $("corner_radius").disabled = !s.corner;
     $("floor_radius").disabled = !s.corner;
+    $("window_height").disabled = !s.corner;
     $("d-in").textContent = fmt(2 * s.rIn);
     $("d-h").textContent = fmt(s.h);
     $("d-len").textContent = fmt(Math.sqrt(s.run * s.run + s.h * s.h));
