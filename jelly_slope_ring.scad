@@ -5,18 +5,18 @@
 
 /* [ゼリーカップ] */
 cup_diameter = 38;   // カップ直径 (mm)
-cup_height   = 12;   // カップ高さ (mm)
+cup_height   = 16;   // カップ高さ (mm)
 clearance    = 0.6;  // 穴の遊び (直径に加算, mm)
 
 /* [スロープ] */
-slope_angle = 30;    // 斜面の角度 (度) 小さいほど緩やかで大きくなる
+slope_angle = 45;    // 斜面の角度 (度) 小さいほど緩やかで大きくなる
 top_width   = 5;     // 穴のふちの平らな部分の幅 (mm)
 
 /* [カド置き] */
 corner        = true; // true: ケースのカドに置く形 / false: 全周スロープ
 slope_span    = 90;   // 斜面の扇形の広がり (度) カドの対角方向を中心に広がる
 edge_radius   = 4;    // 斜面の先端の角丸の半径 (mm)
-corner_wall   = 9;    // カド側の、穴からケース壁までの厚み (mm) floor_radius より大きくする
+corner_wall   = 5;    // カド側の、穴からケース壁までの距離 (mm) top_width と同じにするとリングが壁に接する
 corner_radius = 8;    // 壁と壁のカドの丸み (mm) ケースの R 以上にする（大きい分には収まる）
 floor_radius  = 8;    // 床と壁の境目の丸み (mm) ケースの R 以上にする
 

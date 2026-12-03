@@ -58,6 +58,7 @@ h1 { font-size: 22px; font-weight: 700; margin: 0; text-wrap: balance; }
 .stage canvas:active { cursor: grabbing; }
 .hint { position: absolute; left: 12px; bottom: 10px; margin: 0; font-size: 12px; color: var(--muted); pointer-events: none; }
 .fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); }
+.fail[hidden] { display: none; }
 
 .side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 h2 { font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 8px; letter-spacing: 0.04em; }
@@ -117,9 +118,9 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
           <div class="row"><label for="cup_diameter">カップ直径</label><output id="o-cup_diameter"></output>
             <input type="range" id="cup_diameter" min="30" max="60" step="0.5" value="38"></div>
           <div class="row"><label for="cup_height">カップ高さ</label><output id="o-cup_height"></output>
-            <input type="range" id="cup_height" min="8" max="30" step="0.5" value="12"></div>
+            <input type="range" id="cup_height" min="8" max="30" step="0.5" value="16"></div>
           <div class="row"><label for="slope_angle">斜面の角度</label><output id="o-slope_angle"></output>
-            <input type="range" id="slope_angle" min="15" max="45" step="1" value="30"></div>
+            <input type="range" id="slope_angle" min="15" max="45" step="1" value="45"></div>
           <div class="row"><label for="top_width">ふちの幅</label><output id="o-top_width"></output>
             <input type="range" id="top_width" min="1" max="10" step="0.5" value="5"></div>
           <div class="row"><label for="clearance">穴の遊び</label><output id="o-clearance"></output>
@@ -130,7 +131,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
           <div class="row"><label for="edge_radius">斜面の角の丸み</label><output id="o-edge_radius"></output>
             <input type="range" id="edge_radius" min="0" max="8" step="0.5" value="4"></div>
           <div class="row"><label for="corner_wall">カド側の壁の厚み</label><output id="o-corner_wall"></output>
-            <input type="range" id="corner_wall" min="1" max="12" step="0.5" value="9"></div>
+            <input type="range" id="corner_wall" min="1" max="12" step="0.5" value="5"></div>
           <div class="row"><label for="corner_radius">壁と壁のカドの丸み</label><output id="o-corner_radius"></output>
             <input type="range" id="corner_radius" min="0" max="20" step="1" value="8"></div>
           <div class="row"><label for="floor_radius">床と壁の境目の丸み</label><output id="o-floor_radius"></output>
@@ -162,8 +163,8 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
 <script>
 (function () {
   var KEYS = ["cup_diameter", "cup_height", "slope_angle", "top_width", "clearance", "slope_span", "edge_radius", "corner_wall", "corner_radius", "floor_radius", "grip_length", "grip_extra"];
@@ -397,7 +398,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
     resize();
   }
 
-  try { init3d(); } catch (e) { $("fail").hidden = false; $("view").hidden = true; }
+  try { init3d(); } catch (e) { $("fail").hidden = false; $("fail").textContent += " (" + (e && e.message || e) + ")"; $("view").hidden = true; }
 
   function update() {
     var p = params(), s = shape(p);
