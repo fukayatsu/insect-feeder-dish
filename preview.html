@@ -91,7 +91,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 <div class="wrap">
   <header>
     <h1>昆虫ゼリー用 ドーナツ型スロープ</h1>
-    <p class="lead">中央の穴にゼリーカップを置き、斜面から小さい昆虫が登ります。カドに置く形では、カップを囲むリングから、カドと反対向きに斜面が広がります。値を動かすと形と寸法がその場で変わります。</p>
+    <p class="lead">中央の穴にゼリーカップを置き（皿バージョンでは窪みに顆粒状の餌を入れ）、斜面から小さい昆虫が登ります。カドに置く形では、カップを囲むリングから、カドと反対向きに斜面が広がります。値を動かすと形と寸法がその場で変わります。</p>
   </header>
 
   <div class="main">
@@ -125,6 +125,11 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
             <input type="range" id="top_width" min="1" max="10" step="0.5" value="5"></div>
           <div class="row"><label for="clearance">穴の遊び</label><output id="o-clearance"></output>
             <input type="range" id="clearance" min="0" max="1.5" step="0.1" value="0.6"></div>
+          <label class="check"><input type="checkbox" id="dish"> 中央を穴ではなく皿にする（顆粒状の餌用）</label>
+          <div class="row"><label for="dish_height">皿バージョンの高さ</label><output id="o-dish_height"></output>
+            <input type="range" id="dish_height" min="3" max="16" step="0.2" value="6.4"></div>
+          <div class="row"><label for="dish_floor">皿の底の厚み</label><output id="o-dish_floor"></output>
+            <input type="range" id="dish_floor" min="0.8" max="3" step="0.2" value="1.6"></div>
           <label class="check"><input type="checkbox" id="corner" checked> ケースのカドに置く形にする</label>
           <div class="row"><label for="slope_span">斜面の広がり</label><output id="o-slope_span"></output>
             <input type="range" id="slope_span" min="30" max="180" step="5" value="90"></div>
@@ -169,8 +174,8 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 <script src="vendor/OrbitControls.js"></script>
 <script>
 (function () {
-  var KEYS = ["cup_diameter", "cup_height", "slope_angle", "top_width", "clearance", "slope_span", "edge_radius", "corner_wall", "corner_radius", "floor_radius", "window_height", "grip_length", "grip_extra"];
-  var UNITS = { cup_diameter: "mm", cup_height: "mm", slope_angle: "°", top_width: "mm", clearance: "mm", slope_span: "°", edge_radius: "mm", corner_wall: "mm", corner_radius: "mm", floor_radius: "mm", window_height: "mm", grip_length: "mm", grip_extra: "mm" };
+  var KEYS = ["cup_diameter", "cup_height", "slope_angle", "top_width", "clearance", "dish_height", "dish_floor", "slope_span", "edge_radius", "corner_wall", "corner_radius", "floor_radius", "window_height", "grip_length", "grip_extra"];
+  var UNITS = { cup_diameter: "mm", cup_height: "mm", slope_angle: "°", top_width: "mm", clearance: "mm", dish_height: "mm", dish_floor: "mm", slope_span: "°", edge_radius: "mm", corner_wall: "mm", corner_radius: "mm", floor_radius: "mm", window_height: "mm", grip_length: "mm", grip_extra: "mm" };
   var $ = function (id) { return document.getElementById(id); };
 
   function params() {
@@ -182,13 +187,15 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
   // jelly_slope_ring.scad と同じ計算
   function shape(p) {
     var rIn = (p.cup_diameter + p.clearance) / 2;
-    var h = p.cup_height;
+    var dish = $("dish").checked;
+    var h = dish ? p.dish_height : p.cup_height;
     var run = h / Math.tan(p.slope_angle * Math.PI / 180);
     var rTop = rIn + p.top_width;
     var rOut = rTop + run;
     var d = rIn + p.corner_wall;
-    return { rIn: rIn, rTop: rTop, rOut: rOut, h: h, run: run,
-             corner: $("corner").checked, d: d, rc: Math.min(p.corner_radius, d), rf: p.floor_radius, win: p.window_height, span: p.slope_span, e: p.edge_radius,
+    var floor = Math.min(p.dish_floor, h - 0.2);
+    return { dish: dish, floor: floor, rBot: Math.max(rIn - (h - floor), 0.01), rIn: rIn, rTop: rTop, rOut: rOut, h: h, run: run,
+             corner: $("corner").checked, d: d, rc: Math.min(p.corner_radius, d), rf: p.floor_radius, win: dish ? 0 : p.window_height, span: p.slope_span, e: p.edge_radius,
              grip: $("grip").checked, gripLen: p.grip_length, gripExtra: p.grip_extra };
   }
 
@@ -244,7 +251,9 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
   // 断面を 1 周まわして立体にする。カド置きのときは壁より外を切り落とす
   function buildRing(s) {
     // 断面の x は記号: 0 = 穴のふち, 1 = 上面の外端, 2 = 斜面の下端
-    var base = densify([[0, 0], [2, 0], [1, s.h], [0, s.h], [0, 0]]), N = 720, M = base.length;
+    // 皿のときは -1 = 中心, -0.5 = 窪みの底の外端 を足して、底と内側の 45° の斜面を張る
+    var base = densify(s.dish ? [[-1, 0], [2, 0], [1, s.h], [0, s.h], [-0.5, s.floor], [-1, s.floor]]
+                              : [[0, 0], [2, 0], [1, s.h], [0, s.h], [0, 0]]), N = 720, M = base.length;
     var insets = base.map(function (q) { return floorInset(s, q[1]); });
     var pos = new Float32Array((N + 1) * M * 3), idx = [], k = 0;
     var open = new Uint8Array((N + 1) * M);   // 斜めカットが穴の内側まで達して、肉がなくなった点
@@ -257,11 +266,11 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
       var facesWall = s.corner && (cs < -1e-9 || sn < -1e-9);
       for (var j = 0; j < M; j++) {
         var c = base[j][0];
-        var r = c <= 1 ? s.rIn + c * (rT - s.rIn) : rT + (c - 1) * (rO - rT);
+        var r = c < -0.5 ? (1 + c) * 2 * s.rBot : c < 0 ? s.rBot + (c + 0.5) * 2 * (s.rIn - s.rBot) : c <= 1 ? s.rIn + c * (rT - s.rIn) : rT + (c - 1) * (rO - rT);
         r = Math.min(r, edge);
         if (facesWall) {
           var lim = wallLimit(s, th, insets[j]);
-          if (lim < s.rIn) open[i * M + j] = 1;
+          if (lim < s.rIn && !s.dish) open[i * M + j] = 1;
           r = Math.min(r, lim);
           // のぞき窓: 壁に接するところを、壁から見て三角形（辺は 45°）にくり抜く
           var half = s.win - base[j][1];
@@ -293,17 +302,19 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
     $("l-out").textContent = s.corner ? "幅・奥行" : "外径";
     var reach = s.span >= 90 ? s.rOut : Math.max(s.rTop, s.rOut * Math.cos((45 - s.span / 2) * Math.PI / 180));
     $("d-out").textContent = fmt(s.corner ? s.d + reach : 2 * s.rOut);
+    $("dish_height").disabled = $("dish_floor").disabled = !s.dish;
+    $("cup_height").disabled = $("show_cup").disabled = s.dish;
     $("slope_span").disabled = !s.corner;
     $("grip_length").disabled = !s.grip;
     $("grip_extra").disabled = !s.grip;
     $("corner_wall").disabled = !s.corner;
     $("corner_radius").disabled = !s.corner;
     $("floor_radius").disabled = !s.corner;
-    $("window_height").disabled = !s.corner;
+    $("window_height").disabled = !s.corner || s.dish;
     $("d-in").textContent = fmt(2 * s.rIn);
     $("d-h").textContent = fmt(s.h);
     $("d-len").textContent = fmt(Math.sqrt(s.run * s.run + s.h * s.h));
-    $("scad").textContent = "corner = " + s.corner + ";\ngrip = " + s.grip + ";\n" + KEYS.map(function (k) { return k + " = " + p[k] + ";"; }).join("\n");
+    $("scad").textContent = "dish = " + s.dish + ";\ncorner = " + s.corner + ";\ngrip = " + s.grip + ";\n" + KEYS.map(function (k) { return k + " = " + p[k] + ";"; }).join("\n");
   }
 
   // ---- 3D ----
@@ -378,7 +389,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
       update: function (p, s) {
         ring.geometry.dispose();
         ring.geometry = buildRing(s);
-        var g0 = s.rIn + 6, g1 = g0 + s.gripLen;   // 穴のふちから 6mm 離す
+        var g1 = Math.min(s.rIn + 6 + s.gripLen, s.rOut), g0 = Math.max(s.rIn + 1, Math.min(s.rIn + 6, g1 - s.gripLen));   // 穴のふちから 6mm 離す。斜面が短いときは内側へ寄せる
         var gs = new THREE.Shape();
         gs.moveTo(g0, 0); gs.lineTo(g1, 0); gs.lineTo(g1, s.h);
         gs.absellipse((g0 + g1) / 2, s.h, (g1 - g0) / 2, Math.max(s.gripExtra, 0.01), 0, Math.PI, false, 0);
@@ -400,13 +411,14 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
         var r = p.cup_diameter / 2;
         cup.geometry = new THREE.CylinderGeometry(r, r * 0.9, p.cup_height, 96);
         cup.position.y = p.cup_height / 2;
+        cup.visible = $("show_cup").checked && !s.dish;   // 皿は顆粒状の餌用なので、カップは出さない
         floor.scale.setScalar(s.rOut * 1.35);
         var ty = s.h / 2;
         if (controls) { controls.target.set(0, ty, 0); controls.update(); }
         else camera.lookAt(0, ty, 0);
         render();
       },
-      setCup: function (on) { cup.visible = on; render(); },
+      setCup: function (on) { cup.visible = on && !$("dish").checked; render(); },
       setColor: function (hex) { ringMat.color.set(hex); render(); }
     };
     resize();
@@ -422,6 +434,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 
   KEYS.forEach(function (k) { $(k).addEventListener("input", update); });
   $("corner").addEventListener("change", update);
+  $("dish").addEventListener("change", update);
   $("grip").addEventListener("change", update);
   $("show_cup").addEventListener("change", function () { if (three) three.setCup(this.checked); });
   Array.prototype.forEach.call($("swatches").querySelectorAll("button"), function (b) {
@@ -432,6 +445,9 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
       if (three) three.setColor(b.dataset.color);
     });
   });
+
+  // preview.html?dish で開くと、皿バージョンを最初から表示する
+  if (/[?&]dish\b/.test(location.search)) $("dish").checked = true;
 
   update();
 })();

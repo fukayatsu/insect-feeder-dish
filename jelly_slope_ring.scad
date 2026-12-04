@@ -2,11 +2,19 @@
 // 穴にゼリーカップを置き、周囲の斜面から昆虫が登る
 // corner = true: ケースのカドに置く形。カップを囲むリングから、カドと反対向きに斜面が広がる
 // corner = false: 全周が斜面のドーナツ型
+// dish = true: 中央が穴ではなく、底のある窪んだ皿になる低いバージョン。顆粒状の餌を入れる。皿の内側も斜面
+//   書き出し: openscad -D dish=true -o jelly_slope_dish.stl jelly_slope_ring.scad
 
 /* [ゼリーカップ] */
 cup_diameter = 38;   // カップ直径 (mm)
 cup_height   = 16;   // カップ高さ (mm)
 clearance    = 0.6;  // 穴の遊び (直径に加算, mm)
+
+/* [皿バージョン] */
+dish        = false; // true: 中央を穴ではなく窪んだ皿にする。顆粒状の餌用（のぞき窓は付かない）
+dish_height = 6.4;   // 皿バージョンの全体の高さ (mm) 穴バージョン (cup_height) の 40% 程度
+dish_floor  = 1.6;   // 皿の底の厚み (mm) 窪みの深さは dish_height - dish_floor
+dish_angle  = 45;    // 皿の内側の斜面の角度 (度) 90 で垂直
 
 /* [スロープ] */
 slope_angle = 45;    // 斜面の角度 (度) 小さいほど緩やかで大きくなる
@@ -35,7 +43,7 @@ $fn = 180;
 eps = 0.01;
 
 r_in  = (cup_diameter + clearance) / 2;
-h     = cup_height;
+h     = dish ? dish_height : cup_height;
 run   = h / tan(slope_angle);
 r_top = r_in + top_width;
 r_out = r_top + run;
@@ -76,7 +84,7 @@ module window_cut_one() {
 }
 
 module windows() {
-    if (window_height > 0) {
+    if (window_height > 0 && !dish) {
         window_cut_one();
         mirror([1, -1, 0]) window_cut_one();
     }
@@ -105,13 +113,17 @@ module corner_body() {
 
 // つまみ: 対角方向に立つ板。上がアーチ形で、リングの上面から斜面の途中まで
 module grip_fin() {
-    r0 = r_in + grip_gap;
-    r1 = r0 + grip_length;
+    // 斜面が短いとき（皿バージョンなど）は、外形からはみ出さないように内側へ寄せて縮める
+    r1 = min(r_in + grip_gap + grip_length, r_out);
+    r0 = max(r_in + 1, min(r_in + grip_gap, r1 - grip_length));
     rotate([0, 0, 45]) rotate([90, 0, 0])
         linear_extrude(grip_thickness, center = true) {
             translate([r0, 0]) square([r1 - r0, h]);
-            translate([(r0 + r1) / 2, h])
+            // アーチは楕円の上半分だけ（丸ごと置くと、低い皿バージョンで下半分が底面より下に出る）
+            translate([(r0 + r1) / 2, h]) intersection() {
                 scale([(r1 - r0) / 2, max(grip_extra, 0.01)]) circle(1, $fn = 96);
+                translate([-(r1 - r0) / 2, -eps]) square([r1 - r0, max(grip_extra, 0.01) + eps]);
+            }
         }
 }
 
@@ -130,10 +142,18 @@ difference() {
         rotate_extrude() slope_profile();
     }
     }
-    translate([0, 0, -1]) cylinder(h = h + 2, r = r_in);
+    if (dish) {
+        // 皿の窪み: ふちから底へ向かってすぼまる斜面
+        depth = h - dish_floor;
+        translate([0, 0, dish_floor])
+            cylinder(h = depth, r1 = max(r_in - depth / tan(dish_angle), 0.01), r2 = r_in);
+        translate([0, 0, h - eps]) cylinder(h = 2, r = r_in);
+    } else {
+        translate([0, 0, -1]) cylinder(h = h + 2, r = r_in);
+    }
 }
 
 if (corner)
-    echo(str("幅・奥行 = ", d + max(r_top, slope_span >= 90 ? r_out : r_out * cos(45 - slope_span / 2)), " mm / 内径 = ", 2 * r_in, " mm / 高さ = ", h, " mm"));
+    echo(str("幅・奥行 = ", d + max(r_top, slope_span >= 90 ? r_out : r_out * cos(45 - slope_span / 2)), " mm / 内径 = ", 2 * r_in, " mm / 高さ = ", h, " mm", dish ? str(" / 皿の深さ = ", h - dish_floor, " mm") : ""));
 else
-    echo(str("外径 = ", 2 * r_out, " mm / 内径 = ", 2 * r_in, " mm / 高さ = ", h, " mm"));
+    echo(str("外径 = ", 2 * r_out, " mm / 内径 = ", 2 * r_in, " mm / 高さ = ", h, " mm", dish ? str(" / 皿の深さ = ", h - dish_floor, " mm") : ""));
